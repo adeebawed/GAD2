@@ -1,0 +1,268 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>رصد المجموعات وتصدير بيانات الكارنيهات | مركز المستشار</title>
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.rtl.min.css">
+    <!-- مكتبة SheetJS لتصدير ملفات Excel -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+    <!-- Firebase Compat SDKs -->
+    <script src="https://www.gstatic.com/firebasejs/10.8.0/firebase-app-compat.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/10.8.0/firebase-firestore-compat.js"></script>
+    <style>
+        body { background-color: #f8fafc; font-family: system-ui, -apple-system, sans-serif; padding-bottom: 50px; }
+        .card-custom { border: none; border-radius: 12px; background: #fff; box-shadow: 0 2px 10px rgba(0,0,0,0.04); }
+        .nav-link-btn { font-weight: 500; font-size: 0.85rem; }
+    </style>
+</head>
+<body>
+
+    <!-- شريط التنقل الشامل -->
+    <nav class="navbar navbar-expand-lg navbar-dark bg-dark px-3 mb-4 shadow-sm">
+        <div class="container-fluid">
+            <a class="navbar-brand fw-bold me-3" href="#">📊 رصد المجموعات وتصدير البيانات</a>
+            <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#topNavbar">
+                <span class="navbar-toggler-icon"></span>
+            </button>
+            <div class="collapse navbar-collapse" id="topNavbar">
+                <div class="navbar-nav me-auto d-flex gap-2 my-2 my-lg-0">
+                    <a href="dashboard.html" class="btn btn-outline-light btn-sm nav-link-btn">⚙️ الهيكل الأكاديمي</a>
+                    <a href="students.html" class="btn btn-outline-light btn-sm nav-link-btn">👨‍🎓 إدارة الطلاب</a>
+                    <a href="session.html" class="btn btn-outline-light btn-sm nav-link-btn">👨‍🏫 شاشة الحصة</a>
+                    <a href="group-grades.html" class="btn btn-primary btn-sm nav-link-btn active">📊 رصد الدرجات والتصدير</a>
+                    <a href="reception.html" class="btn btn-outline-light btn-sm nav-link-btn">🧑‍💼 الاستقبال</a>
+                    <a href="parent.html" target="_blank" class="btn btn-outline-warning btn-sm nav-link-btn">👨‍👩‍👦 بوابة أولياء الأمور</a>
+                </div>
+                <a href="index.html" class="btn btn-danger btn-sm">🚪 خروج</a>
+            </div>
+        </div>
+    </nav>
+
+    <div class="container-fluid px-4">
+        
+        <!-- التصفية والتحديد -->
+        <div class="card card-custom p-4 mb-4">
+            <h5 class="fw-bold mb-3 border-bottom pb-2">🎯 تحديد المجموعة والتقييم</h5>
+            <div class="row g-3">
+                <div class="col-md-4">
+                    <label class="form-label small fw-bold">اختر الصف الدراسي:</label>
+                    <select id="gradeSelect" class="form-select form-select-sm" onchange="filterGroupOptions()">
+                        <option value="">جاري تحميل الصفوف...</option>
+                    </select>
+                </div>
+                <div class="col-md-4">
+                    <label class="form-label small fw-bold">اختر المجموعة:</label>
+                    <select id="groupSelect" class="form-select form-select-sm" onchange="loadGroupStudentsForGrading()">
+                        <option value="">اختر الصف أولاً...</option>
+                    </select>
+                </div>
+                <div class="col-md-4">
+                    <label class="form-label small fw-bold">عنوان الاختبار / التقييم الحصالي:</label>
+                    <input type="text" id="quizTitle" class="form-control form-control-sm" placeholder="مثال: كويز أسبوع 1 (من 20)">
+                </div>
+            </div>
+        </div>
+
+        <!-- جدول طلاب المجموعة للرصد والتصدير -->
+        <div class="card card-custom p-4">
+            <div class="d-flex justify-content-between align-items-center mb-3 border-bottom pb-2 flex-wrap gap-2">
+                <div>
+                    <h5 class="fw-bold m-0 d-inline me-2">📋 كشف رصد طلاب المجموعة</h5>
+                    <small class="text-success fw-bold">(الافتراضي: جميع الطلاب حاضرين ✅)</small>
+                </div>
+                <div class="d-flex gap-2">
+                    <button class="btn btn-outline-success btn-sm" onclick="exportGroupToExcel()">📥 تصدير إكسيل للطباعة الخارجية</button>
+                    <button class="btn btn-outline-secondary btn-sm" onclick="setAllPresent()">✅ تعيين الجميع "حاضر"</button>
+                    <button class="btn btn-success btn-sm" onclick="saveAllGradesAndAttendance()">💾 حفظ الحضور والدرجات</button>
+                </div>
+            </div>
+
+            <div class="table-responsive">
+                <table class="table table-hover align-middle">
+                    <thead class="table-light">
+                        <tr>
+                            <th style="width: 40px;">#</th>
+                            <th>كود الطالب</th>
+                            <th>اسم الطالب</th>
+                            <th style="width: 180px;">حالة الحضور</th>
+                            <th style="width: 120px;">الدرجة</th>
+                            <th>ملاحظة لولي الأمر</th>
+                        </tr>
+                    </thead>
+                    <tbody id="groupStudentsGradingBody">
+                        <tr><td colspan="6" class="text-center text-muted py-4">اختر صفاً ومجموعة من الأعلى للبدء</td></tr>
+                    </tbody>
+                </table>
+            </div>
+        </div>
+
+    </div>
+
+    <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/js/bootstrap.bundle.min.js"></script>
+    <script src="js/app.js"></script>
+    <script>
+        let allGradesList = [], allGroupsList = [], currentLoadedStudents = [];
+
+        document.addEventListener("DOMContentLoaded", async () => {
+            if (typeof db === 'undefined') return;
+            const gSnap = await db.collection("Grades").get();
+            const grpSnap = await db.collection("Groups").get();
+
+            allGradesList = []; gSnap.forEach(d => allGradesList.push(d.data().name));
+            allGroupsList = []; grpSnap.forEach(d => allGroupsList.push(d.data()));
+
+            const gSelect = document.getElementById("gradeSelect");
+            gSelect.innerHTML = `<option value="">اختر الصف الدراسي...</option>`;
+            allGradesList.forEach(g => gSelect.innerHTML += `<option value="${g}">${g}</option>`);
+        });
+
+        function filterGroupOptions() {
+            const selectedGrade = document.getElementById("gradeSelect").value;
+            const grpSelect = document.getElementById("groupSelect");
+            grpSelect.innerHTML = `<option value="">اختر المجموعة...</option>`;
+
+            allGroupsList.filter(g => g.gradeName === selectedGrade).forEach(g => {
+                grpSelect.innerHTML += `<option value="${g.name}">${g.name}</option>`;
+            });
+        }
+
+        async function loadGroupStudentsForGrading() {
+            const groupName = document.getElementById("groupSelect").value;
+            const tbody = document.getElementById("groupStudentsGradingBody");
+            if (!groupName || typeof db === 'undefined') return;
+
+            tbody.innerHTML = `<tr><td colspan="6" class="text-center text-muted py-3">جاري جلب طلاب المجموعة...</td></tr>`;
+
+            const snap = await db.collection("Students")
+                .where("group", "==", groupName)
+                .where("status", "==", "ACTIVE")
+                .get();
+
+            if (snap.empty) {
+                tbody.innerHTML = `<tr><td colspan="6" class="text-center text-muted py-3">لا يوجد طلاب مقيدين في هذه المجموعة حالياً</td></tr>`;
+                currentLoadedStudents = [];
+                return;
+            }
+
+            tbody.innerHTML = "";
+            currentLoadedStudents = [];
+            let idx = 0;
+
+            snap.forEach(doc => {
+                idx++;
+                const st = doc.data();
+                currentLoadedStudents.push({ id: doc.id, ...st });
+
+                tbody.innerHTML += `
+                    <tr data-student-id="${doc.id}" 
+                        data-p-count="${st.presentCount || 0}" 
+                        data-a-count="${st.absentCount || 0}" 
+                        data-d-count="${st.delayedCount || 0}">
+                        <td>${idx}</td>
+                        <td><span class="badge bg-secondary">${st.studentCode || '---'}</span></td>
+                        <td class="fw-bold">${st.studentName}</td>
+                        <td>
+                            <select class="form-select form-select-sm st-att-select">
+                                <option value="PRESENT" selected>حاضر ✅</option>
+                                <option value="DELAYED">متأخر ⏰</option>
+                                <option value="ABSENT">غائب ❌</option>
+                                <option value="EXCUSED">غائب بعذر ⚠️</option>
+                            </select>
+                        </td>
+                        <td>
+                            <input type="number" class="form-control form-control-sm text-center st-grade-input" 
+                                placeholder="الدرجة" value="${st.lastQuizGrade || ''}">
+                        </td>
+                        <td>
+                            <input type="text" class="form-control form-control-sm st-note-input" 
+                                placeholder="ملاحظة تظهر لولي الأمر..." value="${st.teacherNote || ''}">
+                        </td>
+                    </tr>
+                `;
+            });
+        }
+
+        // دالة تصدير بيانات طلاب المجموعة لملف Excel مخصص للطباعة البرمجية الخارجي
+        function exportGroupToExcel() {
+            if (currentLoadedStudents.length === 0) {
+                alert("يرجى اختيار مجموعة تحتوي على طلاب أولاً للتصدير.");
+                return;
+            }
+
+            const groupName = document.getElementById("groupSelect").value || "المجموعة";
+            const gradeName = document.getElementById("gradeSelect").value || "الصف";
+
+            // تجهيز البيانات المصفوفية
+            const excelRows = currentLoadedStudents.map((st, index) => ({
+                "م": index + 1,
+                "كود الطالب (Code)": st.studentCode || `ST-2026-${index + 1000}`,
+                "اسم الطالب": st.studentName,
+                "الصف الدراسي": st.grade || gradeName,
+                "اسم المجموعة والموعد": st.group || groupName,
+                "واتساب ولي الأمر": st.guardianWhatsapp || "",
+                "بيانات الـ QR للطباعة": st.studentCode || ""
+            }));
+
+            // إنشاء شيت إكسيل من البيانات
+            const worksheet = XLSX.utils.json_to_sheet(excelRows);
+            const workbook = XLSX.utils.book_new();
+            XLSX.utils.book_append_sheet(workbook, worksheet, "بيانات الكارنيهات");
+
+            // تحميل الملف وتسميته باسم المجموعة
+            XLSX.writeFile(workbook, `بيانات_كارنيهات_${gradeName}_${groupName}.xlsx`);
+        }
+
+        function setAllPresent() {
+            document.querySelectorAll(".st-att-select").forEach(sel => sel.value = "PRESENT");
+        }
+
+        async function saveAllGradesAndAttendance() {
+            const rows = document.querySelectorAll("#groupStudentsGradingBody tr[data-student-id]");
+            if (rows.length === 0) return alert("لا يوجد طلاب للرصد.");
+
+            const quizTitle = document.getElementById("quizTitle").value.trim() || "الكويز الحالي";
+
+            try {
+                const batch = db.batch();
+
+                rows.forEach(row => {
+                    const studentId = row.getAttribute("data-student-id");
+                    const attStatus = row.querySelector(".st-att-select").value;
+                    const gradeVal = row.querySelector(".st-grade-input").value;
+                    const noteVal = row.querySelector(".st-note-input").value;
+
+                    let pCount = parseInt(row.getAttribute("data-p-count")) || 0;
+                    let aCount = parseInt(row.getAttribute("data-a-count")) || 0;
+                    let dCount = parseInt(row.getAttribute("data-d-count")) || 0;
+
+                    if (attStatus === "PRESENT") pCount++;
+                    else if (attStatus === "ABSENT") aCount++;
+                    else if (attStatus === "DELAYED") { pCount++; dCount++; }
+
+                    const ref = db.collection("Students").doc(studentId);
+                    batch.update(ref, {
+                        attendanceStatus: attStatus,
+                        lastAttendedToday: (attStatus === "PRESENT" || attStatus === "DELAYED"),
+                        presentCount: pCount,
+                        absentCount: aCount,
+                        delayedCount: dCount,
+                        lastQuizGrade: gradeVal,
+                        lastQuizTitle: quizTitle,
+                        teacherNote: noteVal,
+                        lastUpdated: new Date().toISOString()
+                    });
+                });
+
+                await batch.commit();
+                alert("✅ تم الحفظ وتحديث السجل بنجاح!");
+                loadGroupStudentsForGrading();
+
+            } catch (err) {
+                console.error("خطأ في الحفظ:", err);
+                alert("حدث خطأ أثناء الحفظ.");
+            }
+        }
+    </script>
+</body>
+</html>

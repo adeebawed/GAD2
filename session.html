@@ -1,0 +1,204 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>إدارة الحصة اليومية | المعلم</title>
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.rtl.min.css">
+    <script src="https://unpkg.com/html5-qrcode@2.3.8/html5-qrcode.min.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/10.8.0/firebase-app-compat.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/10.8.0/firebase-firestore-compat.js"></script>
+    <style>
+        body { background-color: #f1f5f9; font-family: system-ui, -apple-system, sans-serif; padding-bottom: 30px; }
+        .session-card { border: none; border-radius: 14px; background: #fff; box-shadow: 0 2px 10px rgba(0,0,0,0.04); }
+    </style>
+</head>
+<body>
+
+    <div class="bg-dark text-white p-3 mb-4 d-flex justify-content-between align-items-center shadow-sm">
+        <div>
+            <h5 class="m-0 fw-bold">👨‍🏫 لوحة المعلم - إدارة الحصة اليومية</h5>
+            <small class="text-muted">مركز المستشار التعليمي</small>
+        </div>
+        <div class="d-flex gap-2">
+            <a href="dashboard.html" class="btn btn-outline-light btn-sm">⚙️ العودة للهيكل الأكاديمي</a>
+            <a href="index.html" class="btn btn-danger btn-sm">🚪 خروج</a>
+        </div>
+    </div>
+
+    <div class="container">
+        <!-- التصفية المزدوجة (الصف ⬅️ المجموعة) -->
+        <div class="card session-card p-3 mb-4">
+            <div class="row g-3 align-items-center">
+                <div class="col-md-3">
+                    <label class="form-label small fw-bold">1. اختر الصف الدراسي:</label>
+                    <select id="sessionGradeSelect" class="form-select form-select-sm fw-semibold" onchange="filterSessionGroups()">
+                        <option value="">جاري تحميل الصفوف...</option>
+                    </select>
+                </div>
+                <div class="col-md-4">
+                    <label class="form-label small fw-bold">2. اختر المجموعة لبدء الحصة:</label>
+                    <select id="activeSessionGroup" class="form-select form-select-sm fw-semibold" onchange="loadSessionStudents()">
+                        <option value="">اختر الصف أولاً...</option>
+                    </select>
+                </div>
+                <div class="col-md-5 d-flex justify-content-around text-center pt-2">
+                    <div>
+                        <small class="text-muted d-block">إجمالي المجموعة</small>
+                        <h4 id="statTotal" class="fw-bold text-primary m-0">0</h4>
+                    </div>
+                    <div>
+                        <small class="text-muted d-block">حضور اليوم</small>
+                        <h4 id="statPresent" class="fw-bold text-success m-0">0</h4>
+                    </div>
+                    <div>
+                        <small class="text-muted d-block">غياب اليوم</small>
+                        <h4 id="statAbsent" class="fw-bold text-danger m-0">0</h4>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <div class="row g-4">
+            <div class="col-md-5">
+                <div class="card session-card p-3 text-center">
+                    <h6 class="fw-bold mb-3">📷 تسجيل حضور سريع (كاميرا / باركود)</h6>
+                    <button class="btn btn-success btn-sm w-100 mb-2" onclick="startSessionScanner()">▶️ تشغيل الكاميرا</button>
+                    <div id="session-qr-reader" style="width: 100%;"></div>
+                    <div id="scanStatus" class="mt-2 fw-bold small"></div>
+                </div>
+            </div>
+
+            <div class="col-md-7">
+                <div class="card session-card p-3">
+                    <h6 class="fw-bold mb-3 border-bottom pb-2">📋 قائمة طلاب الحصة والتقييم</h6>
+                    <div class="table-responsive">
+                        <table class="table table-hover align-middle">
+                            <thead class="table-light">
+                                <tr>
+                                    <th>اسم الطالب</th>
+                                    <th>الكود</th>
+                                    <th>الحالة</th>
+                                    <th>درجة الكويز</th>
+                                    <th>متابعة</th>
+                                </tr>
+                            </thead>
+                            <tbody id="sessionStudentsTable">
+                                <tr><td colspan="5" class="text-center text-muted">اختر صفاً ومجموعة من الأعلى للبدء</td></tr>
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/js/bootstrap.bundle.min.js"></script>
+    <script src="js/app.js"></script>
+    <script>
+        let sessionGrades = [], sessionGroups = [];
+
+        document.addEventListener("DOMContentLoaded", async () => {
+            if (typeof db !== 'undefined') {
+                const gSnap = await db.collection("Grades").get();
+                const grpSnap = await db.collection("Groups").get();
+
+                sessionGrades = []; gSnap.forEach(d => sessionGrades.push(d.data().name));
+                sessionGroups = []; grpSnap.forEach(d => sessionGroups.push(d.data()));
+
+                const gSelect = document.getElementById("sessionGradeSelect");
+                gSelect.innerHTML = `<option value="">اختر الصف الدراسي...</option>`;
+                sessionGrades.forEach(g => gSelect.innerHTML += `<option value="${g}">${g}</option>`);
+            }
+        });
+
+        function filterSessionGroups() {
+            const selectedGrade = document.getElementById("sessionGradeSelect").value;
+            const groupSelect = document.getElementById("activeSessionGroup");
+            groupSelect.innerHTML = `<option value="">اختر المجموعة...</option>`;
+
+            sessionGroups.filter(g => !selectedGrade || g.gradeName === selectedGrade).forEach(g => {
+                groupSelect.innerHTML += `<option value="${g.name}">${g.name}</option>`;
+            });
+        }
+
+        async function loadSessionStudents() {
+            const groupName = document.getElementById("activeSessionGroup").value;
+            const table = document.getElementById("sessionStudentsTable");
+            if (!groupName) return;
+
+            const snap = await db.collection("Students")
+                .where("group", "==", groupName)
+                .where("status", "==", "ACTIVE")
+                .get();
+
+            table.innerHTML = "";
+            let total = 0, present = 0;
+
+            snap.forEach(doc => {
+                total++;
+                const st = doc.data();
+                const isPresent = st.lastAttendedToday || false;
+                if (isPresent) present++;
+
+                table.innerHTML += `
+                    <tr>
+                        <td class="fw-bold">${st.studentName}</td>
+                        <td><small class="badge bg-secondary">${st.studentCode || '---'}</small></td>
+                        <td>
+                            <button class="btn btn-sm ${isPresent ? 'btn-success' : 'btn-outline-danger'}" 
+                                onclick="toggleAttendance('${doc.id}', ${!isPresent})">
+                                ${isPresent ? 'حاضر ✅' : 'غائب ❌'}
+                            </button>
+                        </td>
+                        <td style="width: 100px;">
+                            <input type="number" class="form-control form-control-sm text-center" 
+                                placeholder="10/.." value="${st.lastQuizGrade || ''}"
+                                onchange="saveQuizGrade('${doc.id}', this.value)">
+                        </td>
+                        <td>
+                            <a href="parent.html?id=${st.studentCode || ''}" target="_blank" class="btn btn-sm btn-outline-warning">👨‍👩‍👦 تقرير</a>
+                        </td>
+                    </tr>
+                `;
+            });
+
+            document.getElementById("statTotal").innerText = total;
+            document.getElementById("statPresent").innerText = present;
+            document.getElementById("statAbsent").innerText = total - present;
+        }
+
+        async function toggleAttendance(studentId, setPresent) {
+            await db.collection("Students").doc(studentId).update({ lastAttendedToday: setPresent });
+            loadSessionStudents();
+        }
+
+        async function saveQuizGrade(studentId, grade) {
+            await db.collection("Students").doc(studentId).update({ lastQuizGrade: grade });
+        }
+
+        let html5QrCodeSession;
+        function startSessionScanner() {
+            const statusDiv = document.getElementById('scanStatus');
+            html5QrCodeSession = new Html5Qrcode("session-qr-reader");
+            html5QrCodeSession.start(
+                { facingMode: "environment" },
+                { fps: 10, qrbox: { width: 220, height: 220 } },
+                async (decodedText) => {
+                    statusDiv.innerHTML = `<span class="text-success">✅ تم مسح الكود: ${decodedText}</span>`;
+                    const snap = await db.collection("Students").where("studentCode", "==", decodedText).get();
+                    if (!snap.empty) {
+                        snap.forEach(async d => {
+                            await db.collection("Students").doc(d.id).update({ lastAttendedToday: true });
+                        });
+                        loadSessionStudents();
+                    }
+                },
+                () => {}
+            ).catch(err => {
+                alert("يرجى تفعيل صلاحية الكاميرا للمتصفح.");
+            });
+        }
+    </script>
+</body>
+</html>

@@ -1,0 +1,185 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>بوابة ولي الأمر | مركز المستشار التعليمي</title>
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.rtl.min.css">
+    <script src="https://unpkg.com/html5-qrcode@2.3.8/html5-qrcode.min.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/10.8.0/firebase-app-compat.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/10.8.0/firebase-firestore-compat.js"></script>
+    <style>
+        body { background-color: #f8fafc; font-family: system-ui, -apple-system, sans-serif; padding-bottom: 40px; }
+        .parent-card { border: none; border-radius: 16px; background: #fff; box-shadow: 0 4px 18px rgba(0,0,0,0.06); }
+        .stat-box { border-radius: 12px; padding: 12px; background: #f8fafc; border: 1px solid #e2e8f0; }
+        #qr-reader-parent { width: 100%; max-width: 380px; margin: 0 auto; border-radius: 12px; overflow: hidden; }
+    </style>
+</head>
+<body>
+
+    <div class="bg-primary text-white p-3 mb-4 text-center shadow-sm">
+        <h5 class="fw-bold m-0">👨‍👩‍👦 بوابة أولياء الأمور - متابعة الطالب والتقرير الشهري</h5>
+        <small>مركز المستشار التعليمي</small>
+    </div>
+
+    <div class="container" style="max-width: 650px;">
+        <div class="card parent-card p-4">
+            
+            <div id="searchBox" class="mb-3 border-bottom pb-3">
+                <ul class="nav nav-pills nav-justified mb-3" id="searchTabs" role="tablist">
+                    <li class="nav-item">
+                        <button class="nav-link active fw-bold btn-sm" id="qr-tab" data-bs-toggle="pill" data-bs-target="#tab-qr" type="button">📷 مسح باركود الكارنيه</button>
+                    </li>
+                    <li class="nav-item">
+                        <button class="nav-link fw-bold btn-sm" id="code-tab" data-bs-toggle="pill" data-bs-target="#tab-code" type="button">🔢 إدخال الكود / الهاتف</button>
+                    </li>
+                </ul>
+
+                <div class="tab-content" id="searchTabsContent">
+                    <div class="tab-pane fade show active text-center" id="tab-qr">
+                        <p class="small text-muted mb-2">وجه كاميرا الجوال نحو باركود الكارنيه:</p>
+                        <button id="startScanBtnParent" class="btn btn-outline-primary btn-sm mb-2" onclick="startParentScanner()">▶️ فتح الكاميرا للمسح</button>
+                        <div id="qr-reader-parent"></div>
+                    </div>
+
+                    <div class="tab-pane fade" id="tab-code">
+                        <label class="form-label fw-bold small">أدخل كود الطالب أو رقم هاتف ولي الأمر:</label>
+                        <div class="input-group">
+                            <input type="text" id="parentStudentCode" class="form-control" placeholder="مثال: ST-2026-1024 أو 01xxxxxxxxx">
+                            <button class="btn btn-primary" onclick="fetchStudentReport()">عرض التقرير</button>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- التقرير اللحظي والشهري -->
+            <div id="reportArea" class="text-center py-2 d-none">
+                <span class="badge bg-dark fs-6 mb-2" id="stCodeBadge">ST-2026</span>
+                <h4 class="fw-bold text-primary my-1" id="stNameReport">اسم الطالب</h4>
+                <p class="text-muted small" id="stGroupReport">الصف - المجموعة</p>
+                <hr>
+
+                <!-- كارت حالة الرسوم المصروفات -->
+                <div class="p-3 border rounded bg-light text-start mb-3">
+                    <div class="d-flex justify-content-between align-items-center">
+                        <span class="fw-bold small">💳 حالة رسوم الشهر الحالي:</span>
+                        <span id="stPaymentStatusBadge" class="badge fs-6">لم ترصد</span>
+                    </div>
+                </div>
+
+                <!-- الإحصائيات الشهرية -->
+                <h6 class="fw-bold text-start mb-3">📈 التقرير الشهري والالتزام:</h6>
+                <div class="row g-2 mb-3">
+                    <div class="col-4">
+                        <div class="stat-box text-center">
+                            <small class="text-muted d-block">أيام الحضور</small>
+                            <h4 id="stPresentCount" class="fw-bold text-success m-0 mt-1">0</h4>
+                        </div>
+                    </div>
+                    <div class="col-4">
+                        <div class="stat-box text-center">
+                            <small class="text-muted d-block">مرات التأخير ⏰</small>
+                            <h4 id="stDelayCount" class="fw-bold text-warning m-0 mt-1">0</h4>
+                        </div>
+                    </div>
+                    <div class="col-4">
+                        <div class="stat-box text-center">
+                            <small class="text-muted d-block">أيام الغياب ❌</small>
+                            <h4 id="stAbsentCount" class="fw-bold text-danger m-0 mt-1">0</h4>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- نتيجة آخر اختبار -->
+                <div class="p-3 border rounded bg-light text-start mb-3">
+                    <div class="d-flex justify-content-between align-items-center">
+                        <span class="fw-bold small" id="quizTitleReport">درجة آخر اختبار:</span>
+                        <span class="badge bg-primary fs-6" id="stQuizReport">لم ترصد</span>
+                    </div>
+                    <div class="mt-2 pt-2 border-top small" id="teacherNoteBox">
+                        <strong>ملاحظة المعلم:</strong> <span id="stNoteReport">لا توجد ملاحظات</span>
+                    </div>
+                </div>
+
+            </div>
+
+        </div>
+    </div>
+
+    <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/js/bootstrap.bundle.min.js"></script>
+    <script src="js/app.js"></script>
+    <script>
+        document.addEventListener("DOMContentLoaded", () => {
+            const id = new URLSearchParams(window.location.search).get('id');
+            if (id) {
+                document.getElementById('parentStudentCode').value = id;
+                fetchStudentReport();
+            }
+        });
+
+        async function fetchStudentReport(scannedCode = null) {
+            const code = scannedCode || document.getElementById('parentStudentCode').value.trim();
+            if (!code || typeof db === 'undefined') return;
+
+            let snap = await db.collection("Students").where("studentCode", "==", code).get();
+            if (snap.empty) snap = await db.collection("Students").where("guardianWhatsapp", "==", code).get();
+
+            if (snap.empty) return alert("لم يتم العثور على سجل طالب بهذا الكود أو الرقم.");
+
+            snap.forEach(doc => {
+                const st = doc.data();
+                document.getElementById('stCodeBadge').innerText = st.studentCode || code;
+                document.getElementById('stNameReport').innerText = st.studentName;
+                document.getElementById('stGroupReport').innerText = `${st.grade || ''} - ${st.group || ''}`;
+                
+                // حالة السداد
+                const badge = document.getElementById('stPaymentStatusBadge');
+                if (st.feeCategory === 'EXEMPT') {
+                    badge.className = "badge bg-info text-dark fs-6";
+                    badge.innerText = "منحة / إعفاء معتمد 🎁";
+                } else if (st.isPaidThisMonth) {
+                    badge.className = "badge bg-success fs-6";
+                    badge.innerText = "مُسدد ✅";
+                } else {
+                    badge.className = "badge bg-danger fs-6";
+                    badge.innerText = "مستحق السداد ❌";
+                }
+
+                document.getElementById('stPresentCount').innerText = st.presentCount || 0;
+                document.getElementById('stDelayCount').innerText = st.delayedCount || 0;
+                document.getElementById('stAbsentCount').innerText = st.absentCount || 0;
+
+                document.getElementById('quizTitleReport').innerText = (st.lastQuizTitle || "آخر اختبار") + ":";
+                document.getElementById('stQuizReport').innerText = st.lastQuizGrade ? `${st.lastQuizGrade} درجات` : 'لم ترصد';
+                document.getElementById('stNoteReport').innerText = st.teacherNote || "التزام ممتاز متمنيًا له التوفيق.";
+
+                document.getElementById('reportArea').classList.remove('d-none');
+            });
+        }
+
+        let html5QrCodeParent;
+        function startParentScanner() {
+            const btn = document.getElementById('startScanBtnParent');
+            btn.disabled = true;
+            btn.innerText = "جاري فتح الكاميرا...";
+
+            html5QrCodeParent = new Html5Qrcode("qr-reader-parent");
+            html5QrCodeParent.start(
+                { facingMode: "environment" }, 
+                { fps: 10, qrbox: { width: 220, height: 220 } },
+                (decodedText) => {
+                    html5QrCodeParent.stop();
+                    btn.disabled = false;
+                    btn.innerText = "▶️ فتح الكاميرا للمسح مجدداً";
+                    fetchStudentReport(decodedText);
+                },
+                () => {}
+            ).catch(err => {
+                alert("يرجى إعطاء إذن استخدام الكاميرا للمتصفح.");
+                btn.disabled = false;
+                btn.innerText = "▶️ فتح الكاميرا للمسح";
+            });
+        }
+    </script>
+</body>
+</html>

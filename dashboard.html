@@ -1,0 +1,465 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>لوحة تشغيل المركز | الهيكل الأكاديمي والتقرير المالي</title>
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.rtl.min.css">
+    <script src="https://www.gstatic.com/firebasejs/10.8.0/firebase-app-compat.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/10.8.0/firebase-firestore-compat.js"></script>
+    <style>
+        body { background-color: #f8fafc; font-family: system-ui, -apple-system, sans-serif; padding-bottom: 50px; }
+        .card-custom { border: none; border-radius: 12px; background: #fff; box-shadow: 0 2px 10px rgba(0,0,0,0.04); }
+        .nav-link-btn { font-weight: 500; font-size: 0.85rem; }
+    </style>
+</head>
+<body>
+
+    <!-- شريط التنقل الموحد -->
+    <nav class="navbar navbar-expand-lg navbar-dark bg-dark px-3 mb-4 shadow-sm">
+        <div class="container-fluid">
+            <a class="navbar-brand fw-bold me-3" href="dashboard.html">🏛️ لوحة تشغيل المركز</a>
+            <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#topNavbar">
+                <span class="navbar-toggler-icon"></span>
+            </button>
+            <div class="collapse navbar-collapse" id="topNavbar">
+                <div class="navbar-nav me-auto d-flex gap-2 my-2 my-lg-0">
+                    <a href="dashboard.html" class="btn btn-primary btn-sm nav-link-btn active">⚙️ الهيكل الأكاديمي والتقرير</a>
+                    <a href="students.html" class="btn btn-outline-light btn-sm nav-link-btn">👨‍🎓 إدارة الطلاب والكارنيهات</a>
+                    <a href="group-grades.html" class="btn btn-outline-light btn-sm nav-link-btn">📊 رصد الدرجات والمجموعات</a>
+                    <a href="session.html" class="btn btn-outline-light btn-sm nav-link-btn">👨‍🏫 شاشة إدارة الحصة</a>
+                    <a href="reception.html" class="btn btn-outline-light btn-sm nav-link-btn">🧑‍💼 شاشة السكرتارية والبحث</a>
+                    <a href="register.html" target="_blank" class="btn btn-outline-info btn-sm nav-link-btn">📝 رابط الحجز أونلاين</a>
+                    <a href="parent.html" target="_blank" class="btn btn-outline-warning btn-sm nav-link-btn">👨‍👩‍👦 بوابة أولياء الأمور</a>
+                </div>
+                <a href="index.html" class="btn btn-danger btn-sm">🚪 خروج</a>
+            </div>
+        </div>
+    </nav>
+
+    <div class="container-fluid px-4">
+        
+        <!-- 1. بناء الهيكل الأكاديمي المطور (صفوف - مواد - معلمون - مجموعات منتظمة) -->
+        <div class="card card-custom p-4 mb-4">
+            <h5 class="fw-bold mb-3 text-primary border-bottom pb-2">⚙️ 1. بناء الهيكل الأكاديمي والمجموعات الدقيقة</h5>
+            <div class="row g-4">
+                
+                <!-- الصفوف والمواد -->
+                <div class="col-md-3">
+                    <div class="p-3 border rounded bg-light mb-3">
+                        <h6 class="fw-bold">📚 1. الصفوف الدراسية</h6>
+                        <input type="text" id="gName" class="form-control form-control-sm mb-2" placeholder="مثال: الأول الثانوي">
+                        <button class="btn btn-primary btn-sm w-100 mb-2" onclick="addGrade()">حفظ الصف</button>
+                        <ul class="list-group list-group-flush small" id="gradesList"></ul>
+                    </div>
+
+                    <div class="p-3 border rounded bg-light">
+                        <h6 class="fw-bold">📖 2. المواد الدراسية</h6>
+                        <input type="text" id="sName" class="form-control form-control-sm mb-2" placeholder="مثال: الأحياء / العلوم">
+                        <button class="btn btn-primary btn-sm w-100 mb-2" onclick="addSubject()">حفظ المادة</button>
+                        <ul class="list-group list-group-flush small" id="subjectsList"></ul>
+                    </div>
+                </div>
+
+                <!-- المعلمون -->
+                <div class="col-md-3">
+                    <div class="p-3 border rounded bg-light h-100">
+                        <h6 class="fw-bold">👨‍🏫 3. المعلمون</h6>
+                        <input type="text" id="tName" class="form-control form-control-sm mb-2" placeholder="اسم المعلم">
+                        <button class="btn btn-primary btn-sm w-100 mb-3" onclick="addTeacher()">حفظ المعلم</button>
+
+                        <h6 class="fw-bold border-top pt-2 small">قائمة المعلمين:</h6>
+                        <ul class="list-group list-group-flush small" id="teachersList"></ul>
+                    </div>
+                </div>
+
+                <!-- المجموعات المنسقة باليوم والساعة والمادة -->
+                <div class="col-md-6">
+                    <div class="p-3 border rounded bg-light h-100">
+                        <h6 class="fw-bold">👥 4. تكوين مجموعة بموعد دقيق</h6>
+                        <div class="row g-2 mb-2">
+                            <div class="col-6">
+                                <label class="small text-muted">اختر الصف:</label>
+                                <select id="grpGradeSelect" class="form-select form-select-sm"></select>
+                            </div>
+                            <div class="col-6">
+                                <label class="small text-muted">اختر المادة:</label>
+                                <select id="grpSubjectSelect" class="form-select form-select-sm"></select>
+                            </div>
+                        </div>
+
+                        <div class="row g-2 mb-2">
+                            <div class="col-6">
+                                <label class="small text-muted">اختر المعلم:</label>
+                                <select id="grpTeacherSelect" class="form-select form-select-sm"></select>
+                            </div>
+                            <div class="col-6">
+                                <label class="small text-muted">السعة القصوى:</label>
+                                <input type="number" id="grpCap" class="form-control form-control-sm" value="30">
+                            </div>
+                        </div>
+
+                        <div class="row g-2 mb-2">
+                            <div class="col-6">
+                                <label class="small text-muted">نظام الأيام:</label>
+                                <select id="grpDaysSelect" class="form-select form-select-sm">
+                                    <option value="السبت وأيامه (سبت-إثنين-أربعاء)">السبت وأيامه (سبت-إثنين-أربعاء)</option>
+                                    <option value="الأحد وأيامه (أحد-ثلاثاء-خميس)">الأحد وأيامه (أحد-ثلاثاء-خميس)</option>
+                                    <option value="مواعيد خاصة">مواعيد خاصة</option>
+                                </select>
+                            </div>
+                            <div class="col-6">
+                                <label class="small text-muted">الساعة بالتفصيل:</label>
+                                <select id="grpTimeSelect" class="form-select form-select-sm">
+                                    <option value="1:00 ظهراً">الساعة 1:00 ظهراً</option>
+                                    <option value="2:00 ظهراً">الساعة 2:00 ظهراً</option>
+                                    <option value="3:00 عصراً">الساعة 3:00 عصراً</option>
+                                    <option value="4:00 عصراً">الساعة 4:00 عصراً</option>
+                                    <option value="5:00 مساءً">الساعة 5:00 مساءً</option>
+                                    <option value="6:00 مساءً">الساعة 6:00 مساءً</option>
+                                    <option value="7:00 مساءً">الساعة 7:00 مساءً</option>
+                                    <option value="8:00 مساءً">الساعة 8:00 مساءً</option>
+                                </select>
+                            </div>
+                        </div>
+
+                        <button class="btn btn-primary btn-sm w-100 mb-3 fw-bold" onclick="addGroup()">حفظ وإنشاء المجموعة بالموعد الدقيق 🚀</button>
+
+                        <h6 class="fw-bold border-top pt-2 small">قائمة المجموعات والمواعيد المقيدة:</h6>
+                        <ul class="list-group list-group-flush small" id="groupsList" style="max-height: 250px; overflow-y: auto;"></ul>
+                    </div>
+                </div>
+
+            </div>
+        </div>
+
+        <!-- 2. التقرير المالي اللحظي -->
+        <div class="card card-custom p-4 mb-4">
+            <h5 class="fw-bold mb-3 text-success border-bottom pb-2">💳 2. التقرير المالي للشهر الحالي</h5>
+            <div class="row g-3 text-center">
+                <div class="col-md-3">
+                    <div class="p-3 border rounded bg-light">
+                        <small class="text-muted d-block">إجمالي المسددين ✅</small>
+                        <h4 id="finPaidCount" class="fw-bold text-success m-0 mt-1">0</h4>
+                    </div>
+                </div>
+                <div class="col-md-3">
+                    <div class="p-3 border rounded bg-light">
+                        <small class="text-muted d-block">غير المسددين ❌</small>
+                        <h4 id="finUnpaidCount" class="fw-bold text-danger m-0 mt-1">0</h4>
+                    </div>
+                </div>
+                <div class="col-md-3">
+                    <div class="p-3 border rounded bg-light">
+                        <small class="text-muted d-block">الحالات المعفاة 🎁</small>
+                        <h4 id="finExemptCount" class="fw-bold text-info m-0 mt-1">0</h4>
+                    </div>
+                </div>
+                <div class="col-md-3">
+                    <div class="p-3 border rounded bg-light">
+                        <small class="text-muted d-block">الحالات المخفضة 📉</small>
+                        <h4 id="finDiscountCount" class="fw-bold text-warning m-0 mt-1">0</h4>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- 3. تقرير سعة المجموعات والامتلاء -->
+        <div class="card card-custom p-4 mb-4">
+            <h5 class="fw-bold mb-3 border-bottom pb-2">📊 3. تقرير سعة المجموعات والامتلاء اللحظي</h5>
+            <div class="row g-3" id="capacityReportContainer">
+                <div class="text-center text-muted py-3">جاري تحميل تقارير السعة...</div>
+            </div>
+        </div>
+
+        <!-- 4. الحجوزات أونلاين المعلقة والتسكين -->
+        <div class="card card-custom p-4 mb-4">
+            <h5 class="fw-bold mb-3 text-warning border-bottom pb-2">📥 4. طلبات الحجز أونلاين والتسكين المباشر</h5>
+            <div class="table-responsive">
+                <table class="table table-hover align-middle">
+                    <thead class="table-light">
+                        <tr>
+                            <th>اسم الطالب</th>
+                            <th>الصف الدراسي</th>
+                            <th>المعلم والمادة المطلوبة</th>
+                            <th>الموعد الأنسب المستهدف</th>
+                            <th>المجموعة المراد التسكين بها</th>
+                            <th>واتساب ولي الأمر</th>
+                            <th>إجراء التسكين</th>
+                        </tr>
+                    </thead>
+                    <tbody id="bookingsTable">
+                        <tr><td colspan="7" class="text-center text-muted py-3">جاري جلب الطلبات الأونلاين...</td></tr>
+                    </tbody>
+                </table>
+            </div>
+        </div>
+
+    </div>
+
+    <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/js/bootstrap.bundle.min.js"></script>
+    <script src="js/app.js"></script>
+    <script>
+        document.addEventListener("DOMContentLoaded", async () => {
+            if (typeof getDbInstance === 'function') window.db = getDbInstance();
+            await initDashboard();
+        });
+
+        async function initDashboard() {
+            await loadAllStructure();
+            await loadFinancialSummary();
+            await loadCapacityReport();
+            await loadPendingBookings();
+        }
+
+        async function loadAllStructure() {
+            if (!window.db) return;
+            
+            // 1. الصفوف
+            const gSnap = await window.db.collection("Grades").get();
+            const gList = document.getElementById("gradesList");
+            const grpGSelect = document.getElementById("grpGradeSelect");
+            gList.innerHTML = ""; grpGSelect.innerHTML = `<option value="">اختر الصف...</option>`;
+            gSnap.forEach(d => {
+                const item = d.data();
+                gList.innerHTML += `
+                    <li class="list-group-item d-flex justify-content-between align-items-center bg-transparent py-1">
+                        <span>${item.name}</span>
+                        <button class="btn btn-outline-danger btn-sm py-0 px-1 fs-7" onclick="deleteStructureItem('Grades', '${d.id}')">حذف 🗑️</button>
+                    </li>`;
+                grpGSelect.innerHTML += `<option value="${item.name}">${item.name}</option>`;
+            });
+
+            // 2. المواد الدراسية
+            const sSnap = await window.db.collection("Subjects").get();
+            const sList = document.getElementById("subjectsList");
+            const grpSSelect = document.getElementById("grpSubjectSelect");
+            sList.innerHTML = ""; grpSSelect.innerHTML = `<option value="">اختر المادة...</option>`;
+            sSnap.forEach(d => {
+                const item = d.data();
+                sList.innerHTML += `
+                    <li class="list-group-item d-flex justify-content-between align-items-center bg-transparent py-1">
+                        <span>${item.name}</span>
+                        <button class="btn btn-outline-danger btn-sm py-0 px-1 fs-7" onclick="deleteStructureItem('Subjects', '${d.id}')">حذف 🗑️</button>
+                    </li>`;
+                grpSSelect.innerHTML += `<option value="${item.name}">${item.name}</option>`;
+            });
+
+            // 3. المعلمون
+            const tSnap = await window.db.collection("Teachers").get();
+            const tList = document.getElementById("teachersList");
+            const grpTSelect = document.getElementById("grpTeacherSelect");
+            tList.innerHTML = ""; grpTSelect.innerHTML = `<option value="">اختر المعلم...</option>`;
+            tSnap.forEach(d => {
+                const item = d.data();
+                tList.innerHTML += `
+                    <li class="list-group-item d-flex justify-content-between align-items-center bg-transparent py-1">
+                        <span>${item.name}</span>
+                        <button class="btn btn-outline-danger btn-sm py-0 px-1 fs-7" onclick="deleteStructureItem('Teachers', '${d.id}')">حذف 🗑️</button>
+                    </li>`;
+                grpTSelect.innerHTML += `<option value="${item.name}">${item.name}</option>`;
+            });
+
+            // 4. المجموعات
+            const grpSnap = await window.db.collection("Groups").get();
+            const grpList = document.getElementById("groupsList");
+            grpList.innerHTML = "";
+            grpSnap.forEach(d => {
+                const item = d.data();
+                grpList.innerHTML += `
+                    <li class="list-group-item d-flex justify-content-between align-items-center bg-transparent py-1">
+                        <span><strong>${item.name}</strong> <small class="text-muted">(${item.gradeName || 'عام'})</small></span>
+                        <button class="btn btn-outline-danger btn-sm py-0 px-1 fs-7" onclick="deleteStructureItem('Groups', '${d.id}')">حذف 🗑️</button>
+                    </li>`;
+            });
+        }
+
+        async function addGrade() {
+            const name = document.getElementById("gName").value.trim();
+            if (name) { 
+                await window.db.collection("Grades").add({ name }); 
+                document.getElementById("gName").value = "";
+                await initDashboard(); 
+            }
+        }
+
+        async function addSubject() {
+            const name = document.getElementById("sName").value.trim();
+            if (name) { 
+                await window.db.collection("Subjects").add({ name }); 
+                document.getElementById("sName").value = "";
+                await initDashboard(); 
+            }
+        }
+
+        async function addTeacher() {
+            const name = document.getElementById("tName").value.trim();
+            if (name) { 
+                await window.db.collection("Teachers").add({ name }); 
+                document.getElementById("tName").value = "";
+                await initDashboard(); 
+            }
+        }
+
+        async function addGroup() {
+            const gradeName = document.getElementById("grpGradeSelect").value;
+            const subjectName = document.getElementById("grpSubjectSelect").value;
+            const teacherName = document.getElementById("grpTeacherSelect").value;
+            const daysSystem = document.getElementById("grpDaysSelect").value;
+            const timeDetail = document.getElementById("grpTimeSelect").value;
+            const capacity = document.getElementById("grpCap").value;
+
+            if (!gradeName || !subjectName || !teacherName) {
+                return alert("يرجى اختيار الصف والمادة والمعلم أولاً لتكوين المجموعة.");
+            }
+
+            // تركيبة اسم المجموعة المنظم تلقائياً
+            const autoGroupName = `${gradeName} - ${subjectName} (${teacherName}) [${daysSystem} - ${timeDetail}]`;
+
+            await window.db.collection("Groups").add({
+                name: autoGroupName,
+                gradeName: gradeName,
+                subjectName: subjectName,
+                teacherName: teacherName,
+                daysSystem: daysSystem,
+                timeDetail: timeDetail,
+                capacity: capacity || 30,
+                createdAt: new Date().toISOString()
+            });
+
+            alert("✅ تم إنشاء وتكوين المجموعة المنسقة بنجاح!");
+            await initDashboard();
+        }
+
+        async function loadFinancialSummary() {
+            if (!window.db) return;
+            const snap = await window.db.collection("Students").get();
+            let paid = 0, unpaid = 0, exempt = 0, discounted = 0;
+            
+            snap.forEach(doc => {
+                const st = doc.data();
+                if (st.feeCategory === 'EXEMPT') exempt++;
+                else if (st.feeCategory === 'DISCOUNTED') discounted++;
+                
+                if (st.isPaidThisMonth) paid++;
+                else unpaid++;
+            });
+
+            document.getElementById("finPaidCount").innerText = paid;
+            document.getElementById("finUnpaidCount").innerText = unpaid;
+            document.getElementById("finExemptCount").innerText = exempt;
+            document.getElementById("finDiscountCount").innerText = discounted;
+        }
+
+        async function loadCapacityReport() {
+            if (!window.db) return;
+            const container = document.getElementById("capacityReportContainer");
+            container.innerHTML = "";
+
+            const grpSnap = await window.db.collection("Groups").get();
+            const stSnap = await window.db.collection("Students").get();
+
+            let studentsGroupCount = {};
+            stSnap.forEach(doc => {
+                const gName = doc.data().group;
+                if (gName) studentsGroupCount[gName] = (studentsGroupCount[gName] || 0) + 1;
+            });
+
+            if (grpSnap.empty) {
+                container.innerHTML = `<div class="col-12 text-center text-muted">لا توجد مجموعات مقيدة لعرض تقرير السعة</div>`;
+                return;
+            }
+
+            grpSnap.forEach(doc => {
+                const grp = doc.data();
+                const currentCount = studentsGroupCount[grp.name] || 0;
+                const capacity = parseInt(grp.capacity) || 30;
+                const percentage = Math.min(Math.round((currentCount / capacity) * 100), 100);
+
+                let badgeColor = "bg-success";
+                if (percentage >= 80) badgeColor = "bg-warning text-dark";
+                if (percentage >= 100) badgeColor = "bg-danger";
+
+                container.innerHTML += `
+                    <div class="col-md-4">
+                        <div class="p-3 border rounded bg-light">
+                            <div class="d-flex justify-content-between align-items-center mb-1">
+                                <strong class="text-dark small">${grp.name}</strong>
+                                <span class="badge ${badgeColor}">${currentCount} / ${capacity}</span>
+                            </div>
+                            <div class="progress mt-2" style="height: 8px;">
+                                <div class="progress-bar ${badgeColor}" role="progressbar" style="width: ${percentage}%"></div>
+                            </div>
+                        </div>
+                    </div>
+                `;
+            });
+        }
+
+        async function loadPendingBookings() {
+            if (!window.db) return;
+            const tbody = document.getElementById("bookingsTable");
+            tbody.innerHTML = "";
+
+            const snap = await window.db.collection("Students")
+                .where("status", "==", "PENDING_BOOKING")
+                .get();
+
+            if (snap.empty) {
+                tbody.innerHTML = `<tr><td colspan="7" class="text-center text-muted py-3">لا توجد حجوزات أونلاين معلقة حالياً ✅</td></tr>`;
+                return;
+            }
+
+            const grpSnap = await window.db.collection("Groups").get();
+            let groupsOptionsHtml = `<option value="">اختر المجموعة لتسكين الطالب...</option>`;
+            grpSnap.forEach(g => groupsOptionsHtml += `<option value="${g.data().name}">${g.data().name}</option>`);
+
+            snap.forEach(doc => {
+                const st = doc.data();
+                const prefSchedule = `${st.preferredDay || 'أي يوم'} - ${st.preferredTime || 'أي وقت'}`;
+
+                tbody.innerHTML += `
+                    <tr>
+                        <td class="fw-bold">${st.studentName}</td>
+                        <td>${st.grade || 'غير محدد'}</td>
+                        <td>${st.requestedTeacher || 'غير محدد'}</td>
+                        <td><span class="badge bg-info text-dark">${prefSchedule}</span></td>
+                        <td>
+                            <select id="assign-grp-${doc.id}" class="form-select form-select-sm">
+                                ${groupsOptionsHtml}
+                            </select>
+                        </td>
+                        <td>${st.guardianWhatsapp || '---'}</td>
+                        <td>
+                            <button class="btn btn-sm btn-primary" onclick="confirmBookingAndAssign('${doc.id}')">تأكيد وتسكين ✅</button>
+                        </td>
+                    </tr>
+                `;
+            });
+        }
+
+        async function confirmBookingAndAssign(docId) {
+            const grpSelect = document.getElementById(`assign-grp-${docId}`);
+            const selectedGroup = grpSelect ? grpSelect.value : "";
+
+            if (!selectedGroup) return alert("يرجى اختيار المجموعة أولاً لتسكين الطالب.");
+
+            await window.db.collection("Students").doc(docId).update({
+                group: selectedGroup,
+                status: "ACTIVE",
+                assignedAt: new Date().toISOString()
+            });
+
+            alert("✅ تم تأكيد الحجز وتسكين الطالب بالمجموعة بنجاح!");
+            await initDashboard();
+        }
+
+        async function deleteStructureItem(collectionName, docId) {
+            if (confirm("هل أنت تأكد من الحذف النهائي؟")) {
+                await window.db.collection(collectionName).doc(docId).delete();
+                await initDashboard();
+            }
+        }
+    </script>
+</body>
+</html>

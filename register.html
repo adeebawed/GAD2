@@ -1,0 +1,209 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>استمارة الحجز أونلاين | مركز المستشار التعليمي</title>
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.rtl.min.css">
+    <script src="https://www.gstatic.com/firebasejs/10.8.0/firebase-app-compat.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/10.8.0/firebase-firestore-compat.js"></script>
+    <style>
+        body { background-color: #f1f5f9; font-family: system-ui, -apple-system, sans-serif; padding: 20px 0; }
+        .booking-card { border: none; border-radius: 16px; background: #fff; box-shadow: 0 4px 20px rgba(0,0,0,0.06); }
+    </style>
+</head>
+<body>
+
+    <div class="container" style="max-width: 650px;">
+        <div class="card booking-card p-4 p-md-5">
+            <div class="text-center mb-4">
+                <h3 class="fw-bold text-primary">🏛️ مركز المستشار التعليمي</h3>
+                <p class="text-muted small m-0">استمارة الحجز الإلكتروني والتسجيل المبكر</p>
+            </div>
+
+            <form id="bookingForm" onsubmit="submitOnlineBooking(event)">
+                <div class="mb-3">
+                    <label class="form-label fw-bold small">اسم الطالب رباعي <span class="text-danger">*</span></label>
+                    <input type="text" id="bkName" class="form-control" placeholder="أدخل الاسم بالكامل" required>
+                </div>
+
+                <!-- 1. اختيار المعلم أولاً لتصفية الصفوف الخاصة به فقط -->
+                <div class="row g-2 mb-3">
+                    <div class="col-md-6">
+                        <label class="form-label fw-bold small">1. اختر المعلم / المادة <span class="text-danger">*</span></label>
+                        <select id="bkTeacher" class="form-select" onchange="onTeacherSelected()" required></select>
+                    </div>
+                    <div class="col-md-6">
+                        <label class="form-label fw-bold small">2. اختر الصف الدراسي <span class="text-danger">*</span></label>
+                        <select id="bkGrade" class="form-select" onchange="onGradeSelected()" required disabled>
+                            <option value="">اختر المعلم أولاً...</option>
+                        </select>
+                    </div>
+                </div>
+
+                <!-- عرض المجموعات الشاغرة المتاحة حالياً للمعلم في الصف المختار -->
+                <div id="availableTeacherGroupsBox" class="p-3 border rounded bg-light mb-3 d-none">
+                    <h6 class="fw-bold text-success mb-2 small">💡 المجموعات والمواعيد الشاغرة المقيدة لهذا المعلم:</h6>
+                    <ul class="list-group list-group-flush small" id="teacherGroupsList"></ul>
+                </div>
+
+                <!-- تحديد أيام ومواعيد المجموعة (الخيارات الاسترشادية) -->
+                <div class="p-3 border rounded bg-light mb-3">
+                    <h6 class="fw-bold text-dark mb-2 small">🗓️ المواعيد الأنسب لك (رغبة استرشادية):</h6>
+                    <div class="row g-2">
+                        <div class="col-md-6">
+                            <label class="form-label small text-muted">نظام الأيام المفضّل:</label>
+                            <select id="bkPreferredDay" class="form-select form-select-sm">
+                                <option value="السبت وأيامه (سبت-إثنين-أربعاء)">السبت وأيامه (سبت-إثنين-أربعاء)</option>
+                                <option value="الأحد وأيامه (أحد-ثلاثاء-خميس)">الأحد وأيامه (أحد-ثلاثاء-خميس)</option>
+                                <option value="مواعيد خاصة">مواعيد خاصة</option>
+                            </select>
+                        </div>
+                        <div class="col-md-6">
+                            <label class="form-label small text-muted">الساعة المفضّلة بالتفصيل:</label>
+                            <select id="bkPreferredTime" class="form-select form-select-sm">
+                                <option value="غير محدد">أي وقت مناسب</option>
+                                <option value="الساعة 1:00 ظهراً">الساعة 1:00 ظهراً</option>
+                                <option value="الساعة 2:00 ظهراً">الساعة 2:00 ظهراً</option>
+                                <option value="الساعة 3:00 عصراً">الساعة 3:00 عصراً</option>
+                                <option value="الساعة 4:00 عصراً">الساعة 4:00 عصراً</option>
+                                <option value="الساعة 5:00 مساءً">الساعة 5:00 مساءً</option>
+                                <option value="الساعة 6:00 مساءً">الساعة 6:00 مساءً</option>
+                                <option value="الساعة 7:00 مساءً">الساعة 7:00 مساءً</option>
+                                <option value="الساعة 8:00 مساءً">الساعة 8:00 مساءً</option>
+                            </select>
+                        </div>
+                    </div>
+                    <small class="text-muted d-block mt-2 fs-7">⚠️ <strong>تنويه:</strong> المواعيد هي اقتراح استرشادي لمنع التعارضات، وسيقوم فريق إدارة المركز بتأكيد الموعد النهائي عند التسكين.</small>
+                </div>
+
+                <div class="mb-3">
+                    <label class="form-label fw-bold small">رقم واتساب ولي الأمر <span class="text-danger">*</span></label>
+                    <input type="tel" id="bkWhatsapp" class="form-control" placeholder="01xxxxxxxxx" required>
+                </div>
+
+                <button type="submit" class="btn btn-primary w-100 py-2 fw-bold">تأكيد إرسال طلب الحجز 🚀</button>
+            </form>
+        </div>
+    </div>
+
+    <script src="js/app.js"></script>
+    <script>
+        let allGroups = [], allTeachers = [];
+
+        document.addEventListener("DOMContentLoaded", async () => {
+            if (typeof getDbInstance === 'function') window.db = getDbInstance();
+            if (window.db) {
+                const tSnap = await window.db.collection("Teachers").get();
+                const grpSnap = await window.db.collection("Groups").get();
+
+                const tSelect = document.getElementById("bkTeacher");
+                tSelect.innerHTML = `<option value="">اختر المعلم المفضل...</option>`;
+
+                tSnap.forEach(d => tSelect.innerHTML += `<option value="${d.data().name}">${d.data().name}</option>`);
+
+                allGroups = [];
+                grpSnap.forEach(d => allGroups.push(d.data()));
+            }
+        });
+
+        // عند اختيار المعلم أولاً: يتم جلب وتصفية الصفوف التابعة له فقط من المجموعات
+        function onTeacherSelected() {
+            const selectedTeacher = document.getElementById("bkTeacher").value;
+            const gSelect = document.getElementById("bkGrade");
+            const box = document.getElementById("availableTeacherGroupsBox");
+
+            box.classList.add("d-none");
+
+            if (!selectedTeacher) {
+                gSelect.innerHTML = `<option value="">اختر المعلم أولاً...</option>`;
+                gSelect.disabled = true;
+                return;
+            }
+
+            // تصفية الصفوف التي يعطيها هذا المعلم فقط من المجموعات المقيدة
+            const teacherGroups = allGroups.filter(g => g.teacherName === selectedTeacher);
+            const teacherGrades = [...new Set(teacherGroups.map(g => g.gradeName).filter(Boolean))];
+
+            gSelect.innerHTML = `<option value="">اختر الصف الدراسي...</option>`;
+
+            if (teacherGrades.length === 0) {
+                gSelect.innerHTML += `<option value="عام">صف عام / تنسيق خاص</option>`;
+            } else {
+                teacherGrades.forEach(grade => {
+                    gSelect.innerHTML += `<option value="${grade}">${grade}</option>`;
+                });
+            }
+
+            gSelect.disabled = false;
+        }
+
+        // عند اختيار الصف الدراسي بعد المعلم: تظهر المجموعات والمواعيد الشاغرة الخاصة به
+        function onGradeSelected() {
+            const selectedTeacher = document.getElementById("bkTeacher").value;
+            const selectedGrade = document.getElementById("bkGrade").value;
+            const box = document.getElementById("availableTeacherGroupsBox");
+            const list = document.getElementById("teacherGroupsList");
+
+            if (!selectedTeacher || !selectedGrade) {
+                box.classList.add("d-none");
+                return;
+            }
+
+            const matchingGroups = allGroups.filter(g => g.teacherName === selectedTeacher && g.gradeName === selectedGrade);
+
+            list.innerHTML = "";
+            if (matchingGroups.length === 0) {
+                list.innerHTML = `<li class="list-group-item bg-transparent text-muted p-1 fs-7">لا توجد مجموعات مقيدة حالياً لهذا الصف، وسيتم تنسيق موعد جديد معك.</li>`;
+            } else {
+                matchingGroups.forEach(grp => {
+                    list.innerHTML += `
+                        <li class="list-group-item bg-transparent d-flex justify-content-between align-items-center p-1 fs-7">
+                            <span>📌 <strong>${grp.name}</strong></span>
+                            <span class="badge bg-success">شاغر ومتاح</span>
+                        </li>
+                    `;
+                });
+            }
+            box.classList.remove("d-none");
+        }
+
+        async function submitOnlineBooking(e) {
+            e.preventDefault();
+            const name = document.getElementById("bkName").value.trim();
+            const teacher = document.getElementById("bkTeacher").value;
+            const grade = document.getElementById("bkGrade").value;
+            const prefDay = document.getElementById("bkPreferredDay").value;
+            const prefTime = document.getElementById("bkPreferredTime").value;
+            const whatsapp = document.getElementById("bkWhatsapp").value.trim();
+
+            if (!name || !teacher || !grade || !whatsapp) return alert("يرجى ملء كافة الحقول الأساسية المطلوبة.");
+
+            try {
+                const randomCode = "ST-2026-" + Math.floor(1000 + Math.random() * 9000);
+                await window.db.collection("Students").add({
+                    studentName: name,
+                    requestedTeacher: teacher,
+                    grade: grade,
+                    preferredDay: prefDay,
+                    preferredTime: prefTime,
+                    guardianWhatsapp: whatsapp,
+                    studentCode: randomCode,
+                    group: "بدون مجموعة",
+                    status: "PENDING_BOOKING",
+                    createdAt: new Date().toISOString()
+                });
+
+                alert("✅ تم إرسال طلب الحجز بنجاح! وسيقوم فريق إدارة المركز بالتواصل معك للتسكين.");
+                document.getElementById("bookingForm").reset();
+                document.getElementById("bkGrade").disabled = true;
+                document.getElementById("availableTeacherGroupsBox").classList.add("d-none");
+
+            } catch (err) {
+                console.error("خطأ في إرسال الحجز:", err);
+                alert("حدث خطأ أثناء إرسال الطلب، يرجى إعادة المحاولة.");
+            }
+        }
+    </script>
+</body>
+</html>

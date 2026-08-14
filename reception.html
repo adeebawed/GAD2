@@ -1,0 +1,278 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>شاشة السكرتارية والبحث السريع | مركز المستشار</title>
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.rtl.min.css">
+    <script src="https://unpkg.com/html5-qrcode@2.3.8/html5-qrcode.min.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/10.8.0/firebase-app-compat.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/10.8.0/firebase-firestore-compat.js"></script>
+    <style>
+        body { background-color: #f1f5f9; font-family: system-ui, -apple-system, sans-serif; padding-bottom: 50px; }
+        .card-custom { border: none; border-radius: 14px; background: #fff; box-shadow: 0 4px 18px rgba(0,0,0,0.05); }
+        .student-item-btn { cursor: pointer; transition: all 0.2s; }
+        .student-item-btn:hover { background-color: #e2e8f0; }
+        .stat-box { border-radius: 10px; padding: 10px; background: #f8fafc; border: 1px solid #e2e8f0; }
+    </style>
+</head>
+<body>
+
+    <!-- شريط التنقل الشامل -->
+    <nav class="navbar navbar-expand-lg navbar-dark bg-dark px-3 mb-4 shadow-sm">
+        <div class="container-fluid">
+            <a class="navbar-brand fw-bold me-3" href="dashboard.html">🏛️ لوحة تشغيل المركز</a>
+            <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#topNavbar">
+                <span class="navbar-toggler-icon"></span>
+            </button>
+            <div class="collapse navbar-collapse" id="topNavbar">
+                <div class="navbar-nav me-auto d-flex gap-2 my-2 my-lg-0">
+                    <a href="dashboard.html" class="btn btn-outline-light btn-sm">⚙️ الهيكل الأكاديمي والتقرير</a>
+                    <a href="students.html" class="btn btn-outline-light btn-sm">👨‍🎓 إدارة الطلاب والكارنيهات</a>
+                    <a href="group-grades.html" class="btn btn-outline-light btn-sm">📊 رصد الدرجات والمجموعات</a>
+                    <a href="session.html" class="btn btn-outline-light btn-sm">👨‍🏫 شاشة إدارة الحصة</a>
+                    <a href="reception.html" class="btn btn-primary btn-sm active">🧑‍💼 شاشة السكرتارية والبحث</a>
+                    <a href="register.html" target="_blank" class="btn btn-outline-info btn-sm">📝 رابط الحجز أونلاين</a>
+                    <a href="parent.html" target="_blank" class="btn btn-outline-warning btn-sm">👨‍👩‍👦 بوابة أولياء الأمور</a>
+                </div>
+                <a href="index.html" class="btn btn-danger btn-sm">🚪 خروج</a>
+            </div>
+        </div>
+    </nav>
+
+    <div class="container-fluid px-4">
+        <div class="row g-4">
+            
+            <!-- العمود الأيمن: البحث اللحظي ومسح الباركود -->
+            <div class="col-md-5">
+                <div class="card card-custom p-3 mb-3">
+                    <h6 class="fw-bold text-primary mb-3">🔍 الاستعلام السريع والبحث اللحظي</h6>
+                    
+                    <div class="mb-3">
+                        <label class="form-label small fw-bold">اكتب أي حرف من الاسم، الكود، أو الواتساب:</label>
+                        <input type="text" id="liveSearchInput" class="form-control" placeholder="مثال: أحمد، ST-2026، 010..." onkeyup="onLiveSearchInput()">
+                    </div>
+
+                    <div class="row g-2 mb-3">
+                        <div class="col-6">
+                            <select id="recGradeFilter" class="form-select form-select-sm" onchange="onLiveSearchInput()">
+                                <option value="">كل الصفوف</option>
+                            </select>
+                        </div>
+                        <div class="col-6">
+                            <button class="btn btn-outline-success btn-sm w-100" onclick="startCameraScanner()">📷 مسح بالباركود</button>
+                        </div>
+                    </div>
+
+                    <div id="reception-qr-reader" style="width: 100%;"></div>
+                </div>
+
+                <!-- قائمة نتائج البحث اللحظي السريع -->
+                <div class="card card-custom p-3">
+                    <h6 class="fw-bold small text-muted mb-2">النتائج المطابقة (<span id="resultsCount">0</span>):</h6>
+                    <div class="list-group list-group-flush overflow-auto" id="searchResultsList" style="max-height: 400px;">
+                        <div class="text-center text-muted py-3 small">اكتب في خانة البحث بالأعلى لعرض الطلاب فوراً...</div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- العمود الأيسر: بطاقة التقرير الكاملة والشاملة للطالب المختار -->
+            <div class="col-md-7">
+                <div class="card card-custom p-4 text-center">
+                    <div id="noStudentSelectedAlert" class="py-5 text-muted">
+                        <h5>👈 اختر طالباً من القائمة الجانبية أو امسح الباركود</h5>
+                        <p class="small m-0">ستظهر هنا البطاقة الشاملة الخاصة بالاستعلام وتقرير ولي الأمر كاملاً</p>
+                    </div>
+
+                    <div id="fullStudentCard" class="d-none text-start">
+                        <div class="d-flex justify-content-between align-items-center border-bottom pb-3 mb-3">
+                            <div>
+                                <span class="badge bg-secondary mb-1" id="recStCode">ST-2026-0000</span>
+                                <h3 class="fw-bold text-primary m-0" id="recStName">اسم الطالب الكامل</h3>
+                                <small class="text-muted" id="recStGradeGroup">الصف الدراسي - المجموعة</small>
+                            </div>
+                            <div class="text-end">
+                                <span id="recPaymentBadge" class="badge fs-6 d-block mb-1">حالة السداد</span>
+                                <small class="text-muted d-block" id="recWhatsapp">📱 01xxxxxxxxx</small>
+                            </div>
+                        </div>
+
+                        <!-- إحصائيات الحضور والالتزام -->
+                        <h6 class="fw-bold mb-2">📊 سجل الحضور والالتزام الشهر الحالي:</h6>
+                        <div class="row g-2 mb-3">
+                            <div class="col-4">
+                                <div class="stat-box text-center">
+                                    <small class="text-muted d-block">أيام الحضور</small>
+                                    <h4 id="recPresent" class="fw-bold text-success m-0 mt-1">0</h4>
+                                </div>
+                            </div>
+                            <div class="col-4">
+                                <div class="stat-box text-center">
+                                    <small class="text-muted d-block">مرات التأخير ⏰</small>
+                                    <h4 id="recDelay" class="fw-bold text-warning m-0 mt-1">0</h4>
+                                </div>
+                            </div>
+                            <div class="col-4">
+                                <div class="stat-box text-center">
+                                    <small class="text-muted d-block">أيام الغياب ❌</small>
+                                    <h4 id="recAbsent" class="fw-bold text-danger m-0 mt-1">0</h4>
+                                </div>
+                            </div>
+                        </div>
+
+                        <!-- التقييم الأكاديمي المباشر -->
+                        <div class="p-3 border rounded bg-light mb-3">
+                            <div class="d-flex justify-content-between align-items-center mb-2">
+                                <strong class="small" id="recQuizTitle">درجة آخر كويز / اختبار:</strong>
+                                <span class="badge bg-primary fs-6" id="recQuizGrade">لم ترصد</span>
+                            </div>
+                            <div class="border-top pt-2 small text-muted">
+                                <strong>ملاحظة المعلم:</strong> <span id="recTeacherNote">التزام ممتاز</span>
+                            </div>
+                        </div>
+
+                        <div class="d-flex justify-content-between align-items-center pt-2">
+                            <button class="btn btn-sm btn-outline-success" onclick="togglePaymentDirect()">💳 تغيير حالة السداد المالي للشهر</button>
+                            <a id="parentLinkBtn" href="#" target="_blank" class="btn btn-sm btn-warning text-dark fw-bold">👨‍👩‍👦 فتح بصفحة ولي الأمر</a>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+        </div>
+    </div>
+
+    <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/js/bootstrap.bundle.min.js"></script>
+    <script src="js/app.js"></script>
+    <script>
+        let allStudentsList = [], currentSelectedStudent = null;
+
+        document.addEventListener("DOMContentLoaded", async () => {
+            if (typeof getDbInstance === 'function') window.db = getDbInstance();
+            await loadReceptionData();
+        });
+
+        async function loadReceptionData() {
+            if (!window.db) return;
+            
+            // جلب الصفوف
+            const gSnap = await window.db.collection("Grades").get();
+            const gSelect = document.getElementById("recGradeFilter");
+            gSelect.innerHTML = `<option value="">كل الصفوف</option>`;
+            gSnap.forEach(d => gSelect.innerHTML += `<option value="${d.data().name}">${d.data().name}</option>`);
+
+            // جلب الطلاب
+            const stSnap = await window.db.collection("Students").get();
+            allStudentsList = [];
+            stSnap.forEach(doc => allStudentsList.push({ id: doc.id, ...doc.data() }));
+
+            onLiveSearchInput();
+        }
+
+        // البحث اللحظي السريع بمجرد الكتابة
+        function onLiveSearchInput() {
+            const query = document.getElementById("liveSearchInput").value.trim().toLowerCase();
+            const selectedGrade = document.getElementById("recGradeFilter").value;
+
+            const filtered = allStudentsList.filter(st => {
+                const matchQuery = !query || 
+                    (st.studentName && st.studentName.toLowerCase().includes(query)) ||
+                    (st.studentCode && st.studentCode.toLowerCase().includes(query)) ||
+                    (st.guardianWhatsapp && st.guardianWhatsapp.includes(query));
+
+                const matchGrade = !selectedGrade || st.grade === selectedGrade;
+                return matchQuery && matchGrade;
+            });
+
+            document.getElementById("resultsCount").innerText = filtered.length;
+            renderSearchResults(filtered);
+        }
+
+        function renderSearchResults(list) {
+            const container = document.getElementById("searchResultsList");
+            container.innerHTML = "";
+
+            if (list.length === 0) {
+                container.innerHTML = `<div class="text-center text-muted py-3 small">لا يوجد طالب مطابق للبحث</div>`;
+                return;
+            }
+
+            list.slice(0, 30).forEach(st => {
+                container.innerHTML += `
+                    <button class="list-group-item list-group-item-action student-item-btn p-2" onclick="selectStudentForDisplay('${st.id}')">
+                        <div class="d-flex justify-content-between align-items-center">
+                            <strong class="small">${st.studentName}</strong>
+                            <span class="badge bg-secondary">${st.studentCode || '---'}</span>
+                        </div>
+                        <small class="text-muted d-block fs-7">${st.grade || 'عام'} | ${st.group || 'بدون مجموعة'}</small>
+                    </button>
+                `;
+            });
+        }
+
+        function selectStudentForDisplay(docId) {
+            const st = allStudentsList.find(s => s.id === docId);
+            if (!st) return;
+
+            currentSelectedStudent = st;
+
+            document.getElementById("noStudentSelectedAlert").classList.add("d-none");
+            document.getElementById("fullStudentCard").classList.remove("d-none");
+
+            document.getElementById("recStCode").innerText = st.studentCode || '---';
+            document.getElementById("recStName").innerText = st.studentName;
+            document.getElementById("recStGradeGroup").innerText = `${st.grade || 'عام'} - ${st.group || 'بدون مجموعة'}`;
+            document.getElementById("recWhatsapp").innerText = `📱 ${st.guardianWhatsapp || 'غير مسجل'}`;
+
+            // شارة السداد
+            const pBadge = document.getElementById("recPaymentBadge");
+            if (st.feeCategory === 'EXEMPT') {
+                pBadge.className = "badge bg-info text-dark fs-6 d-block mb-1";
+                pBadge.innerText = "منحة / إعفاء معتمد 🎁";
+            } else if (st.isPaidThisMonth) {
+                pBadge.className = "badge bg-success fs-6 d-block mb-1";
+                pBadge.innerText = "مُسدد ✅";
+            } else {
+                pBadge.className = "badge bg-danger fs-6 d-block mb-1";
+                pBadge.innerText = "مستحق السداد ❌";
+            }
+
+            document.getElementById("recPresent").innerText = st.presentCount || 0;
+            document.getElementById("recDelay").innerText = st.delayedCount || 0;
+            document.getElementById("recAbsent").innerText = st.absentCount || 0;
+
+            document.getElementById("recQuizTitle").innerText = (st.lastQuizTitle || "آخر كويز") + ":";
+            document.getElementById("recQuizGrade").innerText = st.lastQuizGrade ? `${st.lastQuizGrade} درجات` : 'لم ترصد';
+            document.getElementById("recTeacherNote").innerText = st.teacherNote || "التزام ممتاز ونتمنى له التوفيق.";
+
+            document.getElementById("parentLinkBtn").href = `parent.html?id=${st.studentCode || ''}`;
+        }
+
+        async function togglePaymentDirect() {
+            if (!currentSelectedStudent) return;
+            const newPaid = !currentSelectedStudent.isPaidThisMonth;
+            await window.db.collection("Students").doc(currentSelectedStudent.id).update({ isPaidThisMonth: newPaid });
+            currentSelectedStudent.isPaidThisMonth = newPaid;
+            selectStudentForDisplay(currentSelectedStudent.id);
+            alert("✅ تم تغيير حالة السداد المالي للشهر بنجاح!");
+        }
+
+        let html5QrCodeRec;
+        function startCameraScanner() {
+            html5QrCodeRec = new Html5Qrcode("reception-qr-reader");
+            html5QrCodeRec.start(
+                { facingMode: "environment" },
+                { fps: 10, qrbox: { width: 220, height: 220 } },
+                (decodedText) => {
+                    html5QrCodeRec.stop();
+                    document.getElementById("liveSearchInput").value = decodedText;
+                    onLiveSearchInput();
+                    const found = allStudentsList.find(s => s.studentCode === decodedText);
+                    if (found) selectStudentForDisplay(found.id);
+                },
+                () => {}
+            ).catch(err => alert("يرجى تفعيل إذن الكاميرا."));
+        }
+    </script>
+</body>
+</html>

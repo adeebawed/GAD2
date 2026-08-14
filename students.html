@@ -1,0 +1,493 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>إدارة الطلاب والكارنيهات | مركز المستشار</title>
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.rtl.min.css">
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/10.8.0/firebase-app-compat.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/10.8.0/firebase-firestore-compat.js"></script>
+    <style>
+        :root { --primary-color: #0f172a; --accent-color: #2563eb; }
+        body { background-color: #f8fafc; font-family: system-ui, -apple-system, sans-serif; padding-bottom: 60px; }
+        .card-custom { border: none; border-radius: 12px; box-shadow: 0 2px 10px rgba(0,0,0,0.04); background: #fff; }
+        .nav-link-btn { font-weight: 500; font-size: 0.85rem; }
+    </style>
+</head>
+<body>
+
+    <nav class="navbar navbar-expand-lg navbar-dark bg-dark px-3 mb-4 shadow-sm">
+        <div class="container-fluid">
+            <a class="navbar-brand fw-bold me-3" href="dashboard.html">🏛️ مركز المستشار التعليمي</a>
+            <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#topNavbar">
+                <span class="navbar-toggler-icon"></span>
+            </button>
+            <div class="collapse navbar-collapse" id="topNavbar">
+                <div class="navbar-nav me-auto d-flex gap-2 my-2 my-lg-0">
+                    <a href="dashboard.html" class="btn btn-outline-light btn-sm nav-link-btn">⚙️ الهيكل الأكاديمي والتقرير</a>
+                    <a href="students.html" class="btn btn-primary btn-sm nav-link-btn active">👨‍🎓 إدارة الطلاب والكارنيهات</a>
+                    <a href="group-grades.html" class="btn btn-outline-light btn-sm nav-link-btn">📊 رصد الدرجات والمجموعات</a>
+                    <a href="session.html" class="btn btn-outline-light btn-sm nav-link-btn">👨‍🏫 شاشة إدارة الحصة</a>
+                    <a href="reception.html" class="btn btn-outline-light btn-sm nav-link-btn">🧑‍💼 شاشة السكرتارية والبحث</a>
+                    <a href="register.html" target="_blank" class="btn btn-outline-info btn-sm nav-link-btn">📝 رابط الحجز أونلاين</a>
+                    <a href="parent.html" target="_blank" class="btn btn-outline-warning btn-sm nav-link-btn">👨‍👩‍👦 بوابة أولياء الأمور</a>
+                </div>
+                <a href="index.html" class="btn btn-danger btn-sm">🚪 خروج</a>
+            </div>
+        </div>
+    </nav>
+
+    <div class="container-fluid px-4">
+        <div class="d-flex justify-content-between align-items-center mb-3 flex-wrap gap-2">
+            <h4 class="fw-bold m-0">👨‍🎓 سجل الطلاب والاستيراد والمالية</h4>
+            <div class="d-flex gap-2 flex-wrap">
+                <button class="btn btn-success btn-sm" onclick="exportSelectedStudentsToExcel()">📥 تصدير إكسيل الكارنيهات</button>
+                <button class="btn btn-outline-success btn-sm" data-bs-toggle="modal" data-bs-target="#excelImportModal">📁 استيراد من Excel</button>
+                <button class="btn btn-warning btn-sm text-dark" onclick="openBatchAddModal()">👥 إضافة دفعة لمجموعة واحدة</button>
+                <button class="btn btn-primary btn-sm" onclick="openAddStudentModal()">➕ إضافة طالب فردي</button>
+            </div>
+        </div>
+
+        <div class="card card-custom p-3 mb-4">
+            <div class="row g-2">
+                <div class="col-md-3">
+                    <input type="text" id="studentSearchInput" class="form-control form-control-sm" placeholder="بحث باسم الطالب أو الكود..." onkeyup="filterStudentsTable()">
+                </div>
+                <div class="col-md-3">
+                    <select id="filterGradeSelect" class="form-select form-select-sm" onchange="onFilterGradeChange()"><option value="">كل الصفوف الدراسية</option></select>
+                </div>
+                <div class="col-md-3">
+                    <select id="filterGroupSelect" class="form-select form-select-sm" onchange="filterStudentsTable()"><option value="">كل المجموعات</option></select>
+                </div>
+                <div class="col-md-3">
+                    <button class="btn btn-outline-warning btn-sm w-100" onclick="filterUnassignedOnly()">⚠️ عرض الطلاب (بدون مجموعة)</button>
+                </div>
+            </div>
+        </div>
+
+        <div class="card card-custom p-3">
+            <div class="table-responsive">
+                <table class="table table-hover align-middle">
+                    <thead class="table-light">
+                        <tr>
+                            <th style="width: 40px;"><input type="checkbox" id="selectAllCheckbox" onclick="toggleSelectAll(this)"></th>
+                            <th>كود الطالب</th>
+                            <th>اسم الطالب</th>
+                            <th>الصف والمجموعة</th>
+                            <th>الفئة المالية</th>
+                            <th>طريقة الدفع</th>
+                            <th>سداد الشهر الحالي</th>
+                            <th>الإجراءات</th>
+                        </tr>
+                    </thead>
+                    <tbody id="studentsTableBody">
+                        <tr><td colspan="8" class="text-center text-muted py-3">جاري جلب سجلات الطلاب...</td></tr>
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+
+    <!-- Modal إضافة طالب فردي -->
+    <div class="modal fade" id="studentFormModal" tabindex="-1">
+        <div class="modal-dialog modal-dialog-centered">
+            <div class="modal-content">
+                <div class="modal-header"><h5 class="fw-bold m-0">إضافة طالب جديد</h5></div>
+                <div class="modal-body">
+                    <div class="mb-2"><label class="small fw-bold">اسم الطالب الكامل</label><input type="text" id="stName" class="form-control form-control-sm"></div>
+                    <div class="mb-2">
+                        <label class="small fw-bold">الصف الدراسي</label>
+                        <select id="stGradeSelect" class="form-select form-select-sm" onchange="updateModalGroupOptions()"></select>
+                    </div>
+                    <div class="mb-2">
+                        <label class="small fw-bold">المجموعة والموعد</label>
+                        <select id="stGroupSelect" class="form-select form-select-sm"></select>
+                    </div>
+                    <div class="row g-2 mb-2">
+                        <div class="col-6">
+                            <label class="small fw-bold">الفئة المالية</label>
+                            <select id="stFeeCategory" class="form-select form-select-sm">
+                                <option value="NORMAL">عادي 👤</option>
+                                <option value="DISCOUNTED">مُخفض 📉</option>
+                                <option value="EXEMPT">مُعفى 🎁</option>
+                            </select>
+                        </div>
+                        <div class="col-6">
+                            <label class="small fw-bold">طريقة السداد</label>
+                            <select id="stPaymentTiming" class="form-select form-select-sm">
+                                <option value="ADVANCE">مُقدماً 💳</option>
+                                <option value="DEFERRED">مُؤخراً ⏱️</option>
+                            </select>
+                        </div>
+                    </div>
+                    <div class="mb-2"><label class="small fw-bold">واتساب ولي الأمر</label><input type="tel" id="stWhatsapp" class="form-control form-control-sm"></div>
+                </div>
+                <div class="modal-footer">
+                    <button class="btn btn-primary btn-sm w-100" onclick="saveStudentSingle()">حفظ الطالب</button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Modal إضافة دفعة طلاب -->
+    <div class="modal fade" id="batchStudentModal" tabindex="-1">
+        <div class="modal-dialog modal-dialog-centered">
+            <div class="modal-content">
+                <div class="modal-header"><h5 class="fw-bold m-0">إضافة دفعة طلاب لمجموعة واحدة</h5></div>
+                <div class="modal-body">
+                    <div class="mb-2">
+                        <label class="small fw-bold">اختر الصف الدراسي الثابت</label>
+                        <select id="batchGradeSelect" class="form-select form-select-sm" onchange="updateBatchGroupOptions()"></select>
+                    </div>
+                    <div class="mb-2">
+                        <label class="small fw-bold">اختر المجموعة والموعد الثابت</label>
+                        <select id="batchGroupSelect" class="form-select form-select-sm"></select>
+                    </div>
+                    <div class="mb-2">
+                        <label class="small fw-bold">أسماء الطلاب (اكتب كل اسم في سطر مستقل):</label>
+                        <textarea id="batchNamesArea" class="form-control form-control-sm" rows="5" placeholder="أحمد محمد علي&#10;محمود حسن&#10;إبراهيم السيد"></textarea>
+                    </div>
+                </div>
+                <div class="modal-footer">
+                    <button class="btn btn-warning btn-sm w-100 text-dark fw-bold" onclick="saveBatchStudents()">إنشاء وحفظ كافة الطلاب بالمجموعة</button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Modal استيراد Excel مرن ورسمي -->
+    <div class="modal fade" id="excelImportModal" tabindex="-1">
+        <div class="modal-dialog modal-dialog-centered">
+            <div class="modal-content">
+                <div class="modal-header"><h5 class="fw-bold m-0">استيراد طلاب من ملف Excel</h5></div>
+                <div class="modal-body">
+                    <div class="alert alert-info p-2 small mb-3">
+                        💡 <strong>استيراد مرن:</strong> يكفي وجود عمود باسم الطالب فقط لاستيراده تلقائياً! وسيولد النظام الأكواد والبيانات افتراضياً إذا كانت ناقصة.
+                    </div>
+                    <button class="btn btn-outline-secondary btn-sm w-100 mb-3" onclick="downloadExcelTemplate()">📄 تحميل نموذج ملف Excel القياسي جاهز للتعبئة</button>
+                    <label class="small fw-bold mb-1">اختر ملف Excel لتفريغ البيانات منه:</label>
+                    <input type="file" id="excelFileInput" class="form-control form-control-sm" accept=".xlsx, .xls">
+                </div>
+                <div class="modal-footer">
+                    <button class="btn btn-success btn-sm w-100 fw-bold" onclick="processExcelImport()">رفع واستيراد الطلاب فوراً 🚀</button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/js/bootstrap.bundle.min.js"></script>
+    <script src="js/app.js"></script>
+    <script>
+        let allAcademicGrades = [], allAcademicGroups = [], loadedStudents = [];
+
+        document.addEventListener("DOMContentLoaded", async () => {
+            if (typeof getDbInstance === 'function') window.db = getDbInstance();
+            await loadAcademicStructure();
+            await loadStudentsList();
+        });
+
+        async function loadAcademicStructure() {
+            if (!window.db) return;
+            const gradesSnap = await window.db.collection("Grades").get();
+            const groupsSnap = await window.db.collection("Groups").get();
+
+            allAcademicGrades = []; gradesSnap.forEach(d => allAcademicGrades.push(d.data().name));
+            allAcademicGroups = []; groupsSnap.forEach(d => allAcademicGroups.push(d.data()));
+
+            const fGrade = document.getElementById("filterGradeSelect");
+            const stGrade = document.getElementById("stGradeSelect");
+            const bGrade = document.getElementById("batchGradeSelect");
+
+            fGrade.innerHTML = `<option value="">كل الصفوف الدراسية</option>`;
+            stGrade.innerHTML = `<option value="">اختر الصف من الهيكل الأكاديمي...</option>`;
+            bGrade.innerHTML = `<option value="">اختر الصف من الهيكل الأكاديمي...</option>`;
+
+            allAcademicGrades.forEach(g => {
+                fGrade.innerHTML += `<option value="${g}">${g}</option>`;
+                stGrade.innerHTML += `<option value="${g}">${g}</option>`;
+                bGrade.innerHTML += `<option value="${g}">${g}</option>`;
+            });
+
+            onFilterGradeChange();
+        }
+
+        function onFilterGradeChange() {
+            const selectedGrade = document.getElementById("filterGradeSelect").value;
+            const groupSelect = document.getElementById("filterGroupSelect");
+            groupSelect.innerHTML = `<option value="">كل المجموعات</option>`;
+
+            allAcademicGroups.filter(g => !selectedGrade || g.gradeName === selectedGrade).forEach(g => {
+                groupSelect.innerHTML += `<option value="${g.name}">${g.name}</option>`;
+            });
+
+            filterStudentsTable();
+        }
+
+        function updateModalGroupOptions() {
+            const selectedGrade = document.getElementById("stGradeSelect").value;
+            const groupSelect = document.getElementById("stGroupSelect");
+            groupSelect.innerHTML = `<option value="">اختر المجموعة...</option>`;
+
+            allAcademicGroups.filter(g => g.gradeName === selectedGrade).forEach(g => {
+                groupSelect.innerHTML += `<option value="${g.name}">${g.name}</option>`;
+            });
+        }
+
+        function updateBatchGroupOptions() {
+            const selectedGrade = document.getElementById("batchGradeSelect").value;
+            const groupSelect = document.getElementById("batchGroupSelect");
+            groupSelect.innerHTML = `<option value="">اختر المجموعة الثابتة...</option>`;
+
+            allAcademicGroups.filter(g => g.gradeName === selectedGrade).forEach(g => {
+                groupSelect.innerHTML += `<option value="${g.name}">${g.name}</option>`;
+            });
+        }
+
+        async function loadStudentsList() {
+            if (!window.db) return;
+            const snap = await window.db.collection("Students").get();
+            loadedStudents = [];
+            snap.forEach(doc => loadedStudents.push({ id: doc.id, ...doc.data() }));
+            filterStudentsTable();
+        }
+
+        function filterStudentsTable() {
+            const query = document.getElementById("studentSearchInput").value.trim().toLowerCase();
+            const gradeFilter = document.getElementById("filterGradeSelect").value;
+            const groupFilter = document.getElementById("filterGroupSelect").value;
+
+            const filtered = loadedStudents.filter(st => {
+                const matchQuery = !query || (st.studentName && st.studentName.toLowerCase().includes(query)) || (st.studentCode && st.studentCode.toLowerCase().includes(query));
+                const matchGrade = !gradeFilter || st.grade === gradeFilter;
+                const matchGroup = !groupFilter || st.group === groupFilter;
+                return matchQuery && matchGrade && matchGroup;
+            });
+
+            renderStudentsTable(filtered);
+        }
+
+        function filterUnassignedOnly() {
+            const filtered = loadedStudents.filter(st => !st.group || st.group === "بدون مجموعة" || st.status === "PENDING_BOOKING");
+            renderStudentsTable(filtered);
+        }
+
+        function renderStudentsTable(list) {
+            const tbody = document.getElementById("studentsTableBody");
+            tbody.innerHTML = "";
+            if (list.length === 0) {
+                tbody.innerHTML = `<tr><td colspan="8" class="text-center text-muted py-3">لا يوجد طلاب مطابقين للبحث</td></tr>`;
+                return;
+            }
+            list.forEach(st => {
+                const isPaid = st.isPaidThisMonth || false;
+                const catText = st.feeCategory === 'EXEMPT' ? 'مُعفى 🎁' : (st.feeCategory === 'DISCOUNTED' ? 'مُخفض 📉' : 'عادي 👤');
+                const timingText = st.paymentTiming === 'DEFERRED' ? 'مُؤخراً ⏱️' : 'مُقدماً 💳';
+
+                tbody.innerHTML += `
+                    <tr>
+                        <td><input type="checkbox" class="st-select-chk" value="${st.id}"></td>
+                        <td><span class="badge bg-secondary">${st.studentCode || '---'}</span></td>
+                        <td class="fw-bold">${st.studentName}</td>
+                        <td><small>${st.grade || 'عام'} - ${st.group || 'بدون مجموعة'}</small></td>
+                        <td><span class="badge bg-light text-dark border">${catText}</span></td>
+                        <td><small class="text-muted">${timingText}</small></td>
+                        <td>
+                            <button class="btn btn-sm ${isPaid ? 'btn-success' : 'btn-outline-danger'}"
+                                onclick="togglePaymentStatus('${st.id}', ${!isPaid})">
+                                ${isPaid ? 'مُسدد ✅' : 'لم يسدد ❌'}
+                            </button>
+                        </td>
+                        <td>
+                            <button class="btn btn-outline-danger btn-sm py-1 px-2" onclick="deleteStudentDirect('${st.id}')">حذف 🗑️</button>
+                        </td>
+                    </tr>
+                `;
+            });
+        }
+
+        async function togglePaymentStatus(studentId, setPaid) {
+            await window.db.collection("Students").doc(studentId).update({ isPaidThisMonth: setPaid });
+            await loadStudentsList();
+        }
+
+        // استيراد الإكسيل المرن جداً
+        async function processExcelImport() {
+            const fileInput = document.getElementById("excelFileInput");
+            if (!fileInput.files.length) return alert("اختر ملف إكسيل أولاً.");
+
+            const file = fileInput.files[0];
+            const reader = new FileReader();
+
+            reader.onload = async (e) => {
+                try {
+                    const data = new Uint8Array(e.target.result);
+                    const workbook = XLSX.read(data, { type: 'array' });
+                    const firstSheet = workbook.Sheets[workbook.SheetNames[0]];
+                    const jsonData = XLSX.utils.sheet_to_json(firstSheet);
+
+                    if (jsonData.length === 0) return alert("الملف المرفق فارغ.");
+
+                    const batch = window.db.batch();
+                    let importedCount = 0;
+
+                    jsonData.forEach((row, index) => {
+                        // قراءة اسم الطالب بجميع المفاتيح المحتملة بالعربية والإنجليزية
+                        const name = row["اسم الطالب"] || row["الاسم"] || row["اسم الطالب الكامل"] || row["Student Name"] || row["Name"] || Object.values(row)[0];
+                        
+                        if (name && String(name).trim().length > 0) {
+                            importedCount++;
+                            const ref = window.db.collection("Students").doc();
+                            const randomCode = "ST-2026-" + Math.floor(1000 + Math.random() * 9000);
+
+                            batch.set(ref, {
+                                studentName: String(name).trim(),
+                                grade: row["الصف الدراسي"] || row["الصف"] || row["Grade"] || "عام",
+                                group: row["المجموعة والموعد"] || row["المجموعة"] || row["Group"] || "بدون مجموعة",
+                                guardianWhatsapp: row["واتساب ولي الأمر"] || row["الواتساب"] || row["Whatsapp"] || "",
+                                feeCategory: row["الفئة المالية"] || "NORMAL",
+                                paymentTiming: row["طريقة السداد"] || "ADVANCE",
+                                isPaidThisMonth: false,
+                                studentCode: randomCode,
+                                status: "ACTIVE",
+                                createdAt: new Date().toISOString()
+                            });
+                        }
+                    });
+
+                    if (importedCount === 0) return alert("لم يتم العثور على أي أسماء طلاب في الشيت.");
+
+                    await batch.commit();
+                    bootstrap.Modal.getInstance(document.getElementById('excelImportModal')).hide();
+                    alert(`✅ تم استيراد ${importedCount} طالب بنجاح وتوليد أكوادهم!`);
+                    await loadStudentsList();
+
+                } catch (err) {
+                    console.error("خطأ استيراد الإكسيل:", err);
+                    alert("حدث خطأ أثناء قراءة ملف الإكسيل، تأكد من سلامة الملف.");
+                }
+            };
+
+            reader.readAsArrayBuffer(file);
+        }
+
+        function downloadExcelTemplate() {
+            const templateData = [
+                { "اسم الطالب": "أحمد محمد محمود", "الصف الدراسي": "الثالث الثانوي", "المجموعة والموعد": "مجموعة السبت (الساعة 4:00 عصراً)", "واتساب ولي الأمر": "01000000000" },
+                { "اسم الطالب": "محمود علي السيد", "الصف الدراسي": "الثاني الثانوي", "المجموعة والموعد": "بدون مجموعة", "واتساب ولي الأمر": "01100000000" }
+            ];
+            const ws = XLSX.utils.json_to_sheet(templateData);
+            const wb = XLSX.utils.book_new();
+            XLSX.utils.book_append_sheet(wb, ws, "نموذج استيراد الطلاب");
+            XLSX.writeFile(wb, "نموذج_استيراد_طلاب_مركز_المستشار.xlsx");
+        }
+
+        async function saveStudentSingle() {
+            const name = document.getElementById("stName").value.trim();
+            const grade = document.getElementById("stGradeSelect").value;
+            const group = document.getElementById("stGroupSelect").value;
+            const feeCat = document.getElementById("stFeeCategory").value;
+            const payTiming = document.getElementById("stPaymentTiming").value;
+            const whatsapp = document.getElementById("stWhatsapp").value.trim();
+
+            if (!name || !grade) return alert("يرجى تحديد الاسم والصف على الأقل.");
+
+            const randomCode = "ST-2026-" + Math.floor(1000 + Math.random() * 9000);
+            await window.db.collection("Students").add({
+                studentName: name, grade, group: group || "بدون مجموعة", guardianWhatsapp: whatsapp,
+                feeCategory: feeCat, paymentTiming: payTiming, isPaidThisMonth: false,
+                studentCode: randomCode, status: "ACTIVE", createdAt: new Date().toISOString()
+            });
+
+            bootstrap.Modal.getInstance(document.getElementById('studentFormModal')).hide();
+            await loadStudentsList();
+            alert("✅ تم إضافة الطالب بنجاح!");
+        }
+
+        async function saveBatchStudents() {
+            const grade = document.getElementById("batchGradeSelect").value;
+            const group = document.getElementById("batchGroupSelect").value;
+            const text = document.getElementById("batchNamesArea").value.trim();
+
+            if (!grade || !group || !text) return alert("يرجى تحديد الصف والمجموعة وكتابة أسماء الطلاب.");
+
+            const namesList = text.split('\n').map(n => n.trim()).filter(n => n.length > 0);
+            
+            try {
+                const batch = window.db.batch();
+                namesList.forEach(name => {
+                    const ref = window.db.collection("Students").doc();
+                    const randomCode = "ST-2026-" + Math.floor(1000 + Math.random() * 9000);
+                    batch.set(ref, {
+                        studentName: name, grade, group,
+                        feeCategory: "NORMAL", paymentTiming: "ADVANCE", isPaidThisMonth: false,
+                        studentCode: randomCode, status: "ACTIVE", createdAt: new Date().toISOString()
+                    });
+                });
+
+                await batch.commit();
+                bootstrap.Modal.getInstance(document.getElementById('batchStudentModal')).hide();
+                alert(`✅ تم إضافة ${namesList.length} طالب بنجاح للمجموعة!`);
+                await loadStudentsList();
+
+            } catch (err) {
+                console.error("خطأ إضافة الدفعة:", err);
+                alert("حدث خطأ أثناء حفظ المجموعة.");
+            }
+        }
+
+        async function deleteStudentDirect(docId) {
+            if (confirm("هل أنت تأكد من حذف هذا الطالب نهائياً؟")) {
+                await window.db.collection("Students").doc(docId).delete();
+                await loadStudentsList();
+            }
+        }
+
+        function openAddStudentModal() {
+            document.getElementById("stName").value = "";
+            new bootstrap.Modal(document.getElementById('studentFormModal')).show();
+        }
+
+        function openBatchAddModal() {
+            document.getElementById("batchNamesArea").value = "";
+            new bootstrap.Modal(document.getElementById('batchStudentModal')).show();
+        }
+
+        function exportSelectedStudentsToExcel() {
+            const selectedChks = document.querySelectorAll(".st-select-chk:checked");
+            let targetStudents = [];
+
+            if (selectedChks.length > 0) {
+                selectedChks.forEach(chk => {
+                    const found = loadedStudents.find(s => s.id === chk.value);
+                    if (found) targetStudents.push(found);
+                });
+            } else {
+                targetStudents = loadedStudents;
+            }
+
+            if (targetStudents.length === 0) return alert("لا يوجد طلاب للتصدير.");
+
+            const excelRows = targetStudents.map((st, index) => ({
+                "م": index + 1,
+                "كود الطالب (Student Code)": st.studentCode || `ST-2026-${index + 1000}`,
+                "اسم الطالب الكامل": st.studentName,
+                "الصف الدراسي": st.grade || "عام",
+                "المجموعة والموعد": st.group || "عام",
+                "حالة السداد": st.isPaidThisMonth ? "مُسدد ✅" : "غير مسدد ❌",
+                "واتساب ولي الأمر": st.guardianWhatsapp || "",
+                "بيانات الباركود والـ QR": st.studentCode || ""
+            }));
+
+            const worksheet = XLSX.utils.json_to_sheet(excelRows);
+            const workbook = XLSX.utils.book_new();
+            XLSX.utils.book_append_sheet(workbook, worksheet, "بيانات الكارنيهات للطباعة");
+            XLSX.writeFile(workbook, `شيت_كارنيهات_مركز_المستشار_${new Date().toISOString().slice(0,10)}.xlsx`);
+        }
+
+        function toggleSelectAll(master) {
+            document.querySelectorAll(".st-select-chk").forEach(c => c.checked = master.checked);
+        }
+    </script>
+</body>
+</html>
